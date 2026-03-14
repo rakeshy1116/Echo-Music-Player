@@ -61,6 +61,9 @@ import java.util.concurrent.TimeUnit
 private const val ARG_PARAM1 = "param1"
 private const val ARG_PARAM2 = "param2"
 
+// Threshold for shake detection (acceleration delta)
+private const val SHAKE_THRESHOLD = 2.0f
+
 /**
  * A simple [Fragment] subclass.
  *
@@ -97,32 +100,32 @@ class SongsPlayingFragment : Fragment() {
         var favouriteContent: Echodatabase? = null
 
         var count: Int = 0
+
+        // Reuse a single Handler to avoid leaking new instances every second
+        val handler = Handler()
+
         var updateSongTime = object : Runnable {
             override fun run() {
-                var getCurrent = mediaPlayer?.currentPosition
-                startTimeText?.setText(String.format("%d:%d",
-                        TimeUnit.MILLISECONDS.toMinutes(getCurrent?.toLong() as Long),
+                val getCurrent = mediaPlayer?.currentPosition ?: 0
+                startTimeText?.text = String.format("%d:%02d",
+                        TimeUnit.MILLISECONDS.toMinutes(getCurrent.toLong()),
                         TimeUnit.MILLISECONDS.toSeconds(getCurrent.toLong()) -
-                                TimeUnit.MINUTES.toSeconds(TimeUnit.MILLISECONDS.toMinutes(getCurrent.toLong() as Long))))
-                seekBar?.setProgress(getCurrent?.toInt() as Int)
+                                TimeUnit.MINUTES.toSeconds(TimeUnit.MILLISECONDS.toMinutes(getCurrent.toLong())))
+                seekBar?.progress = getCurrent
                 seekBar?.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
-
                     }
 
                     override fun onStartTrackingTouch(seekBar: SeekBar) {
                     }
 
                     override fun onStopTrackingTouch(seekBar: SeekBar) {
-                        mediaPlayer?.seekTo(seekBar?.progress)
+                        mediaPlayer?.seekTo(seekBar.progress)
                     }
                 })
 
-
-                Handler().postDelayed(this, 1000)
-
+                handler.postDelayed(this, 1000)
             }
-
         }
     }
 
@@ -131,61 +134,52 @@ class SongsPlayingFragment : Fragment() {
         var MY_PREFS_LOOP = "Loop feature"
 
         fun updateTextViews(songTitle: String, songArtist: String) {
-            var songTitleUpdated = songTitle
-            var songArtistUpdated = songArtist
-            if (songTitle.equals("unknown", true)) {
-                songTitleUpdated = "unknown"
-            }
-            if (songArtist.equals("unknown", true)) {
-                songArtistUpdated = "unknown"
-            }
-            songArtistView?.setText(songArtist)
-            songTitleView?.setText(songTitle)
-
+            val songTitleUpdated = if (songTitle.equals("unknown", true)) "unknown" else songTitle
+            val songArtistUpdated = if (songArtist.equals("unknown", true)) "unknown" else songArtist
+            songArtistView?.text = songArtistUpdated
+            songTitleView?.text = songTitleUpdated
         }
 
         fun processInformation(mediaPlayer: MediaPlayer) {
-
-            var finalTime = mediaPlayer?.duration
-            var startTime = mediaPlayer?.currentPosition
+            val finalTime = mediaPlayer.duration
+            val startTime = mediaPlayer.currentPosition
 
             seekBar?.max = finalTime
 
-            startTimeText?.setText(String.format("%d:%d",
+            startTimeText?.text = String.format("%d:%02d",
                     TimeUnit.MILLISECONDS.toMinutes(startTime.toLong()),
                     TimeUnit.MILLISECONDS.toSeconds(startTime.toLong()) -
-                            TimeUnit.MINUTES.toSeconds(TimeUnit.MILLISECONDS.toMinutes(startTime.toLong()))))
-            endTImeText?.setText(String.format("%d:%d",
+                            TimeUnit.MINUTES.toSeconds(TimeUnit.MILLISECONDS.toMinutes(startTime.toLong())))
+            endTImeText?.text = String.format("%d:%02d",
                     TimeUnit.MILLISECONDS.toMinutes(finalTime.toLong()),
                     TimeUnit.MILLISECONDS.toSeconds(finalTime.toLong()) -
-                            TimeUnit.MINUTES.toSeconds(TimeUnit.MILLISECONDS.toMinutes(finalTime.toLong()))))
-            seekBar?.setProgress(startTime)
-            Handler().postDelayed(updateSongTime, 1000)
+                            TimeUnit.MINUTES.toSeconds(TimeUnit.MILLISECONDS.toMinutes(finalTime.toLong())))
+            seekBar?.progress = startTime
+            Statified.handler.postDelayed(updateSongTime, 1000)
         }
 
         fun onSongCompletion() {
-            if (currentSongHelper?.isShuffle as Boolean) {
+            if (currentSongHelper?.isShuffle == true) {
                 playNext("PlayNextLikeNormalShuffle")
                 currentSongHelper?.isPlaying = true
             } else {
-                if (currentSongHelper?.isLoop as Boolean) {
+                if (currentSongHelper?.isLoop == true) {
                     currentSongHelper?.isPlaying = true
-                    var nextSong = fetchSongs?.get(currentPosition)
+                    val nextSong = fetchSongs?.get(currentPosition)
                     currentSongHelper?.currentPosition = currentPosition
                     currentSongHelper?.songPath = nextSong?.songData
                     currentSongHelper?.songTitle = nextSong?.songTitle
                     currentSongHelper?.songArtist = nextSong?.artist
-                    currentSongHelper?.songId = nextSong?.songID as Long
+                    currentSongHelper?.songId = nextSong?.songID ?: 0L
 
-                    updateTextViews(currentSongHelper?.songTitle as String, currentSongHelper?.songArtist as String)
+                    updateTextViews(currentSongHelper?.songTitle ?: "", currentSongHelper?.songArtist ?: "")
 
                     mediaPlayer?.reset()
                     try {
                         mediaPlayer?.setDataSource(Statified.myActivity, Uri.parse(Statified.currentSongHelper?.songPath))
                         mediaPlayer?.prepare()
                         mediaPlayer?.start()
-                        processInformation(mediaPlayer as MediaPlayer)
-
+                        processInformation(mediaPlayer!!)
                     } catch (e: Exception) {
                         e.printStackTrace()
                     }
@@ -196,57 +190,56 @@ class SongsPlayingFragment : Fragment() {
                 }
             }
 
-
-            //  if (favouriteContent?.checkifIdExists(currentSongHelper?.songId?.toInt() as Int) as Boolean) {
-            //     fab?.setBackgroundResource(R.drawable.favorite_on)
-            // } else {
-            //     fab?.setBackgroundResource(R.drawable.favorite_off)
-            // }
-
+            updateFavouriteIcon()
         }
 
 
         fun playNext(check: String) {
-            if (check.equals("PlayNextNormal", true)) {
-                currentPosition = currentPosition + 1
-            } else if (check.equals("PLayNextLikeNormalShuffle", true)) {
-                var randomObject = Random()
-                var randomPosition = randomObject.nextInt(fetchSongs?.size?.plus(1) as Int)
-                currentPosition = randomPosition
-            } else if (currentPosition == fetchSongs?.size) {
-                currentPosition = 0
+            val songs = fetchSongs ?: return
+            when {
+                check.equals("PlayNextNormal", true) -> {
+                    currentPosition = (currentPosition + 1) % songs.size
+                }
+                check.equals("PlayNextLikeNormalShuffle", true) -> {
+                    // Fix off-by-one: nextInt(size) gives [0, size-1]
+                    currentPosition = Random().nextInt(songs.size)
+                }
+                currentPosition == songs.size -> {
+                    currentPosition = 0
+                }
             }
             currentSongHelper?.isLoop = false
-            var nextSong = fetchSongs?.get(currentPosition)
-            currentSongHelper?.songPath = nextSong?.songData
-            currentSongHelper?.songTitle = nextSong?.songTitle
-            currentSongHelper?.songArtist = nextSong?.artist
-            currentSongHelper?.songId = nextSong?.songID as Long
+            val nextSong = songs.getOrNull(currentPosition) ?: return
+            currentSongHelper?.songPath = nextSong.songData
+            currentSongHelper?.songTitle = nextSong.songTitle
+            currentSongHelper?.songArtist = nextSong.artist
+            currentSongHelper?.songId = nextSong.songID
 
-
-            updateTextViews(currentSongHelper?.songTitle as String, currentSongHelper?.songArtist as String)
+            updateTextViews(currentSongHelper?.songTitle ?: "", currentSongHelper?.songArtist ?: "")
 
             mediaPlayer?.reset()
             try {
                 mediaPlayer?.setDataSource(myActivity, Uri.parse(currentSongHelper?.songPath))
                 mediaPlayer?.prepare()
                 mediaPlayer?.start()
-                processInformation(mediaPlayer as MediaPlayer)
-
+                processInformation(mediaPlayer!!)
             } catch (e: Exception) {
                 e.printStackTrace()
             }
 
-            //if (favouriteContent?.checkifIdExists(currentSongHelper?.songId?.toInt() as Int) as Boolean) {
-            //        fab?.setBackgroundResource(R.drawable.favorite_on)
-            //  } else {
-            //    fab?.setBackgroundResource(R.drawable.favorite_off)
-            //}
-
-
+            updateFavouriteIcon()
         }
 
-
+        fun updateFavouriteIcon() {
+            val songId = currentSongHelper?.songId?.toInt() ?: return
+            if (favouriteContent?.checkifIdExists(songId) == true) {
+                fab?.setImageResource(R.drawable.favorite_on)
+                count = 1
+            } else {
+                fab?.setImageResource(R.drawable.favorite_off)
+                count = 0
+            }
+        }
     }
 
 
@@ -258,7 +251,7 @@ class SongsPlayingFragment : Fragment() {
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?,
                               savedInstanceState: Bundle?): View? {
         // Inflate the layout for this fragment
-        val view = inflater!!.inflate(R.layout.fragment_songs_playing, container, false)
+        val view = inflater.inflate(R.layout.fragment_songs_playing, container, false)
         setHasOptionsMenu(true)
         activity?.title = "Now Playing"
         Statified.seekBar = view?.findViewById(R.id.seekBar)
@@ -306,11 +299,12 @@ class SongsPlayingFragment : Fragment() {
         audioVisualization?.onPause()
         super.onPause()
         Statified.mSensorManager?.unregisterListener(Statified.mSensorListener)
-
     }
 
     override fun onDestroyView() {
         audioVisualization?.release()
+        // Stop the seek bar update loop when the view is destroyed
+        Statified.handler.removeCallbacks(Statified.updateSongTime)
         super.onDestroyView()
     }
 
@@ -327,7 +321,6 @@ class SongsPlayingFragment : Fragment() {
         menu?.clear()
         inflater?.inflate(R.menu.song_playing_menu, menu)
         super.onCreateOptionsMenu(menu, inflater)
-
     }
 
     override fun onPrepareOptionsMenu(menu: Menu?) {
@@ -364,15 +357,12 @@ class SongsPlayingFragment : Fragment() {
         var songId: Long = 0
 
         try {
-            //mediaPlayer?.reset()
             path = arguments?.getString("path")
             _songTitle = arguments?.getString("songTitle")
             _songArtist = arguments?.getString("songArtist")
-            songId = arguments?.getInt("SongId")!!.toLong()
-            Statified.currentPosition = arguments!!.getInt("position")
+            songId = arguments?.getInt("SongId")?.toLong() ?: 0L
+            Statified.currentPosition = arguments?.getInt("position") ?: 0
             Statified.fetchSongs = arguments?.getParcelableArrayList("songData")
-
-
 
             currentSongHelper?.songPath = path
             currentSongHelper?.songTitle = _songTitle
@@ -380,33 +370,29 @@ class SongsPlayingFragment : Fragment() {
             currentSongHelper?.songId = songId
             currentSongHelper?.currentPosition = currentPosition
 
-            updateTextViews(currentSongHelper?.songTitle as String, currentSongHelper?.songArtist as String)
-
+            updateTextViews(currentSongHelper?.songTitle ?: "", currentSongHelper?.songArtist ?: "")
 
         } catch (e: Exception) {
             e.printStackTrace()
         }
 
-        var fromFavBottomBar = arguments?.get("FavBottomBar") as? String
+        val fromFavBottomBar = arguments?.get("FavBottomBar") as? String
         if (fromFavBottomBar != null) {
             Statified.mediaPlayer = FavouritesFragment.Statified.mediaPlayer
         } else {
-
             mediaPlayer = MediaPlayer()
             mediaPlayer?.setAudioStreamType(AudioManager.STREAM_MUSIC)
             try {
                 mediaPlayer?.setDataSource(Statified.myActivity, Uri.parse(path))
                 mediaPlayer?.prepare()
-
             } catch (e: Exception) {
                 e.printStackTrace()
             }
             mediaPlayer?.start()
         }
-        processInformation(Statified.mediaPlayer as MediaPlayer)
+        processInformation(Statified.mediaPlayer!!)
 
-
-        if (currentSongHelper?.isPlaying as Boolean) {
+        if (currentSongHelper?.isPlaying == true) {
             playPauseImageButton?.setBackgroundResource(R.drawable.pause_icon)
         } else {
             playPauseImageButton?.setBackgroundResource(R.drawable.play_icon)
@@ -416,12 +402,12 @@ class SongsPlayingFragment : Fragment() {
         }
         clickHandler()
 
-        var visualizationHandler = DbmHandler.Factory.newVisualizerHandler(myActivity as Context, 0)
+        val visualizationHandler = DbmHandler.Factory.newVisualizerHandler(myActivity as Context, 0)
         audioVisualization?.linkTo(visualizationHandler)
 
-        var prefsForShuffle = myActivity?.getSharedPreferences(Staticated.MY_PREFS_SHUFFLE, Context.MODE_PRIVATE)
-        var isShuffleAllowed = prefsForShuffle?.getBoolean("feature", false)
-        if (isShuffleAllowed as Boolean) {
+        val prefsForShuffle = myActivity?.getSharedPreferences(Staticated.MY_PREFS_SHUFFLE, Context.MODE_PRIVATE)
+        val isShuffleAllowed = prefsForShuffle?.getBoolean("feature", false) ?: false
+        if (isShuffleAllowed) {
             currentSongHelper?.isShuffle = true
             currentSongHelper?.isLoop = false
             shuffleImageButton?.setBackgroundResource(R.drawable.shuffle_icon)
@@ -431,9 +417,9 @@ class SongsPlayingFragment : Fragment() {
             shuffleImageButton?.setBackgroundResource(R.drawable.shuffle_white_icon)
         }
 
-        var prefsForLoop = myActivity?.getSharedPreferences(Staticated.MY_PREFS_LOOP, Context.MODE_PRIVATE)
-        var isLoopAllowed = prefsForLoop?.getBoolean("feature", false)
-        if (isLoopAllowed as Boolean) {
+        val prefsForLoop = myActivity?.getSharedPreferences(Staticated.MY_PREFS_LOOP, Context.MODE_PRIVATE)
+        val isLoopAllowed = prefsForLoop?.getBoolean("feature", false) ?: false
+        if (isLoopAllowed) {
             currentSongHelper?.isShuffle = false
             currentSongHelper?.isLoop = true
             shuffleImageButton?.setBackgroundResource(R.drawable.shuffle_white_icon)
@@ -442,69 +428,59 @@ class SongsPlayingFragment : Fragment() {
             currentSongHelper?.isLoop = false
             loopImageButton?.setBackgroundResource(R.drawable.loop_white_icon)
         }
-        //    if (favouriteContent?.checkifIdExists(currentSongHelper?.songId?.toInt() as Int) as Boolean) {
-        //        fab?.setImageResource(R.drawable.favorite_on)
-        //   } else {
-        //       fab?.setImageResource(R.drawable.favorite_off)
-        //   }
 
-
+        // Update favourite icon based on database state
+        Staticated.updateFavouriteIcon()
     }
 
     fun clickHandler() {
         count = 0
         fab?.setOnClickListener {
+            val songId = Statified.currentSongHelper?.songId?.toInt() ?: return@setOnClickListener
             if (count == 1) {
                 Statified.fab?.setImageResource(R.drawable.favorite_off)
-                //   Statified.favouriteContent?.deleteFavourite(Statified.currentSongHelper?.songId?.toInt() as Int)
+                Statified.favouriteContent?.deleteFavourite(songId)
                 Toast.makeText(Statified.myActivity, "Removed From Favourites", Toast.LENGTH_SHORT).show()
                 count = 0
             } else {
                 Statified.fab?.setImageResource(R.drawable.favorite_on)
-                //  Statified.favouriteContent?.storeAsFavourite(Statified.currentSongHelper?.songId?.toInt(), Statified.currentSongHelper?.songArtist, currentSongHelper?.songTitle,
-                //         Statified.currentSongHelper?.songPath)
+                Statified.favouriteContent?.storeAsFavourite(
+                        songId,
+                        Statified.currentSongHelper?.songArtist,
+                        Statified.currentSongHelper?.songTitle,
+                        Statified.currentSongHelper?.songPath)
                 count = 1
                 Toast.makeText(Statified.myActivity, "Added to Favourites", Toast.LENGTH_SHORT).show()
             }
-
         }
 
 
         Statified.shuffleImageButton?.setOnClickListener {
+            val editorShuffle = Statified.myActivity?.getSharedPreferences(Staticated.MY_PREFS_SHUFFLE, Context.MODE_PRIVATE)?.edit()
+            val editorLoop = Statified.myActivity?.getSharedPreferences(Staticated.MY_PREFS_LOOP, Context.MODE_PRIVATE)?.edit()
 
-            var editorShuffle = Statified.myActivity?.getSharedPreferences(Staticated.MY_PREFS_SHUFFLE, Context.MODE_PRIVATE)?.edit()
-            var editorLoop = Statified.myActivity?.getSharedPreferences(Staticated.MY_PREFS_LOOP, Context.MODE_PRIVATE)?.edit()
-
-
-
-
-            if (currentSongHelper?.isShuffle as Boolean) {
+            if (currentSongHelper?.isShuffle == true) {
                 Statified.shuffleImageButton?.setBackgroundResource(R.drawable.shuffle_white_icon)
                 Statified.currentSongHelper?.isShuffle = false
                 editorShuffle?.putBoolean("feature", false)
                 editorShuffle?.apply()
-
             } else {
                 Statified.currentSongHelper?.isLoop = false
                 Statified.currentSongHelper?.isShuffle = true
                 Statified.loopImageButton?.setBackgroundResource(R.drawable.loop_white_icon)
                 Statified.shuffleImageButton?.setBackgroundResource(R.drawable.shuffle_icon)
 
-
                 editorLoop?.putBoolean("feature", false)
                 editorLoop?.apply()
                 editorShuffle?.putBoolean("feature", true)
                 editorShuffle?.apply()
-
             }
-
         }
         Statified.nextImageButton?.setOnClickListener {
             Statified.currentSongHelper?.isPlaying = true
-
             Statified.playPauseImageButton?.setBackgroundResource(R.drawable.pause_icon)
 
-            if (Statified.currentSongHelper?.isShuffle as Boolean) {
+            if (Statified.currentSongHelper?.isShuffle == true) {
                 Staticated.playNext("PlayNextLikeNormalShuffle")
             } else {
                 Staticated.playNext("PlayNextNormal")
@@ -512,15 +488,15 @@ class SongsPlayingFragment : Fragment() {
         }
         Statified.previousImageButton?.setOnClickListener {
             Statified.currentSongHelper?.isPlaying = true
-            if (Statified.currentSongHelper?.isLoop as Boolean) {
+            if (Statified.currentSongHelper?.isLoop == true) {
                 Statified.loopImageButton?.setBackgroundResource(R.drawable.loop_white_icon)
             }
             playPrevious()
         }
         Statified.loopImageButton?.setOnClickListener {
-            var editorShuffle = Statified.myActivity?.getSharedPreferences(Staticated.MY_PREFS_SHUFFLE, Context.MODE_PRIVATE)?.edit()
-            var editorLoop = Statified.myActivity?.getSharedPreferences(Staticated.MY_PREFS_LOOP, Context.MODE_PRIVATE)?.edit()
-            if (Statified.currentSongHelper?.isLoop as Boolean) {
+            val editorShuffle = Statified.myActivity?.getSharedPreferences(Staticated.MY_PREFS_SHUFFLE, Context.MODE_PRIVATE)?.edit()
+            val editorLoop = Statified.myActivity?.getSharedPreferences(Staticated.MY_PREFS_LOOP, Context.MODE_PRIVATE)?.edit()
+            if (Statified.currentSongHelper?.isLoop == true) {
                 Statified.currentSongHelper?.isLoop = false
                 Statified.loopImageButton?.setBackgroundResource(R.drawable.loop_white_icon)
                 editorLoop?.putBoolean("feature", false)
@@ -535,11 +511,9 @@ class SongsPlayingFragment : Fragment() {
                 editorShuffle?.putBoolean("feature", false)
                 editorShuffle?.apply()
             }
-
-
         }
         Statified.playPauseImageButton?.setOnClickListener {
-            if (Statified.mediaPlayer?.isPlaying as Boolean) {
+            if (Statified.mediaPlayer?.isPlaying == true) {
                 Statified.mediaPlayer?.pause()
                 Statified.currentSongHelper?.isPlaying = false
                 Statified.playPauseImageButton?.setBackgroundResource(R.drawable.play_icon)
@@ -547,78 +521,64 @@ class SongsPlayingFragment : Fragment() {
                 Statified.mediaPlayer?.start()
                 Statified.currentSongHelper?.isPlaying = true
                 Statified.playPauseImageButton?.setBackgroundResource(R.drawable.pause_icon)
-
             }
         }
     }
 
 
     fun playPrevious() {
-        Statified.currentPosition = Statified.currentPosition - 1
-        if (Statified.currentPosition == -1) {
-            Statified.currentPosition = 0
-        }
-        if (Statified.currentSongHelper?.isPlaying as Boolean) {
+        Statified.currentPosition = (Statified.currentPosition - 1).coerceAtLeast(0)
+
+        if (Statified.currentSongHelper?.isPlaying == true) {
             Statified.playPauseImageButton?.setBackgroundResource(R.drawable.pause_icon)
         } else {
             Statified.playPauseImageButton?.setBackgroundResource(R.drawable.play_icon)
         }
         Statified.currentSongHelper?.isLoop = false
-        var nextSong = Statified.fetchSongs?.get(Statified.currentPosition)
-        Statified.currentSongHelper?.songArtist = nextSong?.artist
-        Statified.currentSongHelper?.songPath = nextSong?.songData
-        Statified.currentSongHelper?.songTitle = nextSong?.songTitle
-        Statified.currentSongHelper?.songId = nextSong?.songID as Long
+        val nextSong = Statified.fetchSongs?.getOrNull(Statified.currentPosition) ?: return
+        Statified.currentSongHelper?.songArtist = nextSong.artist
+        Statified.currentSongHelper?.songPath = nextSong.songData
+        Statified.currentSongHelper?.songTitle = nextSong.songTitle
+        Statified.currentSongHelper?.songId = nextSong.songID
 
-        Staticated.updateTextViews(Statified.currentSongHelper?.songTitle as String, Statified.currentSongHelper?.songArtist as String)
+        Staticated.updateTextViews(Statified.currentSongHelper?.songTitle ?: "", Statified.currentSongHelper?.songArtist ?: "")
 
         Statified.mediaPlayer?.reset()
         try {
             Statified.mediaPlayer?.setDataSource(Statified.myActivity, Uri.parse(Statified.currentSongHelper?.songPath))
             Statified.mediaPlayer?.prepare()
             Statified.mediaPlayer?.start()
-            Staticated.processInformation(Statified.mediaPlayer as MediaPlayer)
-
+            Staticated.processInformation(Statified.mediaPlayer!!)
         } catch (e: Exception) {
             e.printStackTrace()
         }
 
-        //      if (Statified.favouriteContent?.checkifIdExists(Statified.currentSongHelper?.songId?.toInt() as Int) as Boolean) {
-        //        Statified.fab?.setImageResource(R.drawable.favorite_on)
-        //  } else {
-        //    Statified.fab?.setImageResource(R.drawable.favorite_off)
-        //}
-
+        Staticated.updateFavouriteIcon()
     }
 
     fun bindShakeListener() {
         Statified.mSensorListener = object : SensorEventListener {
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
-
             }
 
             override fun onSensorChanged(event: SensorEvent?) {
-                val x = event?.values?.get(0)
-                val y = event?.values?.get(1)
-                val z = event?.values?.get(2)
+                val x = event?.values?.get(0) ?: return
+                val y = event.values?.get(1) ?: return
+                val z = event.values?.get(2) ?: return
 
                 mAcclerationLast = mAcclerationCurrent
-                if (z != null && x != null && y != null) {
-                    mAcclerationCurrent = Math.sqrt(((x * x + y * y + z * z).toDouble())).toFloat()
-                }
+                mAcclerationCurrent = Math.sqrt((x * x + y * y + z * z).toDouble()).toFloat()
 
                 val delta = mAcclerationCurrent - mAcclerationLast
                 mAcceleration = mAcceleration * 0.9f + delta
-                if (mAcceleration > 2) {
+                if (mAcceleration > SHAKE_THRESHOLD) {
                     val prefs = Statified.myActivity?.getSharedPreferences(Statified.MY_PREFS_NAME, Context.MODE_PRIVATE)
-                    val isAllowed = prefs?.getBoolean("Feature", false)
-                    if (isAllowed as Boolean) {
+                    val isAllowed = prefs?.getBoolean("Feature", false) ?: false
+                    if (isAllowed) {
                         Staticated.playNext("PlayNextNormal")
                     }
                 }
             }
         }
     }
-
-
 }
