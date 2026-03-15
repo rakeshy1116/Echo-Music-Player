@@ -145,7 +145,7 @@ class FavouritesFragment : Fragment() {
                 SongsPlayingFragment.Staticated.onSongCompletion()
             }
 
-            if (SongsPlayingFragment.Statified.mediaPlayer?.isPlaying as Boolean) {
+            if (SongsPlayingFragment.Statified.mediaPlayer?.isPlaying == true) {
                 nowPlayingBottomBar?.visibility = View.VISIBLE
             } else {
                 nowPlayingBottomBar?.visibility = View.INVISIBLE
@@ -180,9 +180,9 @@ class FavouritesFragment : Fragment() {
         })
 
         playPauseButton?.setOnClickListener({
-            if (SongsPlayingFragment.Statified.mediaPlayer?.isPlaying as Boolean) {
+            if (SongsPlayingFragment.Statified.mediaPlayer?.isPlaying == true) {
                 SongsPlayingFragment.Statified.mediaPlayer?.pause()
-                trackPosition = SongsPlayingFragment.Statified.mediaPlayer?.currentPosition as Int
+                trackPosition = SongsPlayingFragment.Statified.mediaPlayer?.currentPosition ?: 0
                 playPauseButton?.setBackgroundResource(R.drawable.play_icon)
             } else {
                 SongsPlayingFragment.Statified.mediaPlayer?.seekTo(trackPosition)
@@ -195,37 +195,39 @@ class FavouritesFragment : Fragment() {
 
 
     fun display_favourites_by_searching() {
-//        if (favouriteContent?.checkSize() as Int > 0) {
-//
-//            refreshList = ArrayList<Songs>()
-//            getListfromDatabase = favouriteContent?.queryDBList()
-//            val fetchListFromDevice = getSongsFromPhone()
-//            if (fetchListFromDevice != null) {
-//                for (i in 0..fetchListFromDevice.size - 1) {
-//                    for (j in 0..getListfromDatabase?.size as Int - 1) {
-//                        if (getListfromDatabase?.get(j)?.songID == fetchListFromDevice?.get(i)?.songID) {
-//                            refreshList?.add((getListfromDatabase as ArrayList<Songs>)[j])
-//                        }
-//                    }
-//                }
-//            }
-//
-//
-//            if (refreshList == null) {
-//                recyclerView?.visibility = View.INVISIBLE
-//                noFavourites?.visibility = View.VISIBLE
-//            } else {
-//                val favouritesAdapter = FavouritesAdapter(refreshList as ArrayList<Songs>, myActivity as Context)
-//                val mLayoutManager = LinearLayoutManager(activity)
-//                recyclerView?.layoutManager = mLayoutManager
-//                recyclerView?.itemAnimator = DefaultItemAnimator()
-//                recyclerView?.adapter = favouritesAdapter
-//                recyclerView?.setHasFixedSize(true)
-//            }
-//        } else {
-        recyclerView?.visibility = View.INVISIBLE
-        noFavourites?.visibility = View.VISIBLE
+        if ((favouriteContent?.checkSize() ?: 0) > 0) {
+            refreshList = ArrayList<Songs>()
+            getListfromDatabase = favouriteContent?.queryDBList()
+            val fetchListFromDevice = getSongsFromPhone()
+            val dbList = getListfromDatabase
+            if (fetchListFromDevice.isNotEmpty() && dbList != null) {
+                for (deviceSong in fetchListFromDevice) {
+                    for (dbSong in dbList) {
+                        if (dbSong.songID == deviceSong.songID) {
+                            refreshList?.add(dbSong)
+                        }
+                    }
+                }
+            }
 
+            val list = refreshList
+            if (list == null || list.isEmpty()) {
+                recyclerView?.visibility = View.INVISIBLE
+                noFavourites?.visibility = View.VISIBLE
+            } else {
+                val favouritesAdapter = FavouritesAdapter(list, myActivity as Context)
+                val mLayoutManager = LinearLayoutManager(activity)
+                recyclerView?.layoutManager = mLayoutManager
+                recyclerView?.itemAnimator = DefaultItemAnimator()
+                recyclerView?.adapter = favouritesAdapter
+                recyclerView?.setHasFixedSize(true)
+                recyclerView?.visibility = View.VISIBLE
+                noFavourites?.visibility = View.INVISIBLE
+            }
+        } else {
+            recyclerView?.visibility = View.INVISIBLE
+            noFavourites?.visibility = View.VISIBLE
+        }
     }
 
 

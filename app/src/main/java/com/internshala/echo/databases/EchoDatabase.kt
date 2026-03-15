@@ -57,66 +57,53 @@ class Echodatabase : SQLiteOpenHelper {
     }
 
     fun queryDBList(): ArrayList<Songs>? {
-
+        val db = this.readableDatabase
+        val cSor = db.query(TABLE_NAME, null, null, null, null, null, null)
         try {
-            val db = this.readableDatabase
-            var query_params = "SELECT * FROM " + Staticated.TABLE_NAME
-            val cSor = db.rawQuery(query_params, null)
             if (cSor.moveToFirst()) {
                 do {
-                    var _id = cSor.getInt(cSor.getColumnIndexOrThrow(Staticated.COLUMN_ID))
-                    var _artist = cSor.getString(cSor.getColumnIndexOrThrow(Staticated.COLUMN_SONG_ARTIST))
-                    var _title = cSor.getString(cSor.getColumnIndexOrThrow(Staticated.COLUMN_SONG_TITLE))
-                    var _songPath = cSor.getString(cSor.getColumnIndexOrThrow(Staticated.COLUMN_SONG_PATH))
+                    val _id = cSor.getInt(cSor.getColumnIndexOrThrow(Staticated.COLUMN_ID))
+                    val _artist = cSor.getString(cSor.getColumnIndexOrThrow(Staticated.COLUMN_SONG_ARTIST))
+                    val _title = cSor.getString(cSor.getColumnIndexOrThrow(Staticated.COLUMN_SONG_TITLE))
+                    val _songPath = cSor.getString(cSor.getColumnIndexOrThrow(Staticated.COLUMN_SONG_PATH))
                     _songsList.add(Songs(_id.toLong(), _title, _artist, _songPath, 0))
-
                 } while (cSor.moveToNext())
-
             } else {
                 return null
             }
-
         } catch (e: Exception) {
             e.printStackTrace()
+            return null
+        } finally {
+            cSor.close()
         }
-
         return _songsList
     }
 
     fun checkifIdExists(_id: Int): Boolean {
-        var storeId = -1090
         val db = this.readableDatabase
-        val query_params = "SELECT * FROM " + TABLE_NAME + " WHERE SongID = $_id" // you wrote SongID as SongId
-        val cSor = db.rawQuery(query_params, null)
-        if (cSor.moveToFirst()) {
-            do {
-                storeId = cSor.getInt(cSor.getColumnIndexOrThrow(Staticated.COLUMN_ID))
-            } while (cSor.moveToNext())
-        } else {
-            return false
+        // Use parameterized query to prevent SQL injection
+        val cSor = db.query(TABLE_NAME, arrayOf(COLUMN_ID), "$COLUMN_ID = ?", arrayOf(_id.toString()), null, null, null)
+        try {
+            return cSor.moveToFirst()
+        } finally {
+            cSor.close()
         }
-        return storeId != -1090
-
     }
 
     fun deleteFavourite(_id: Int) {
         val db = this.writableDatabase
-        db.delete(TABLE_NAME, COLUMN_ID + " = " + _id, null)
+        db.delete(TABLE_NAME, "$COLUMN_ID = ?", arrayOf(_id.toString()))
         db.close()
     }
 
     fun checkSize(): Int {
-        var counter = 0
         val db = this.readableDatabase
-        var query_parms = "SELECT * FROM " + TABLE_NAME
-        val cSor = db.rawQuery(query_parms, null)
-        if (cSor.moveToFirst()) {
-            do {
-                counter = counter + 1
-            } while (cSor.moveToNext())
-        } else {
-            return 0
+        val cSor = db.query(TABLE_NAME, arrayOf(COLUMN_ID), null, null, null, null, null)
+        try {
+            return cSor.count
+        } finally {
+            cSor.close()
         }
-        return counter
     }
 }

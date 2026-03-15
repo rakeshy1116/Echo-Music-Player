@@ -184,7 +184,7 @@ class MainScreenFragment : Fragment() {
                 SongsPlayingFragment.Staticated.onSongCompletion()
             }
 
-            if (SongsPlayingFragment.Statified.mediaPlayer?.isPlaying as Boolean) {
+            if (SongsPlayingFragment.Statified.mediaPlayer?.isPlaying == true) {
                 nowPlayingBottomBar?.visibility = View.VISIBLE
             } else {
                 nowPlayingBottomBar?.visibility = View.INVISIBLE
@@ -219,9 +219,9 @@ class MainScreenFragment : Fragment() {
         })
 
         playPauseButton?.setOnClickListener({
-            if (SongsPlayingFragment.Statified.mediaPlayer?.isPlaying as Boolean) {
+            if (SongsPlayingFragment.Statified.mediaPlayer?.isPlaying == true) {
                 SongsPlayingFragment.Statified.mediaPlayer?.pause()
-                trackPosition = SongsPlayingFragment.Statified.mediaPlayer?.currentPosition as Int
+                trackPosition = SongsPlayingFragment.Statified.mediaPlayer?.currentPosition ?: 0
                 playPauseButton?.setBackgroundResource(R.drawable.play_icon)
             } else {
                 SongsPlayingFragment.Statified.mediaPlayer?.seekTo(trackPosition)
